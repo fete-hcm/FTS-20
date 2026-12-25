@@ -17,7 +17,7 @@ Có 2 file: `index.html` (website) và `Code.gs` (máy chủ chạy trên Google
 
 1. Mở `index.html` bằng Notepad, tìm dòng `var API_URL = '';` và dán link `/exec` vào giữa hai dấu nháy.
 2. Tải `index.html` lên một kho GitHub mới (bật GitHub Pages) hoặc kéo thả vào Netlify. Nên dùng kho riêng để không ghi đè hai website hiện có.
-3. Mở website, đăng nhập bằng `fete`, bấm nút Tài khoản (góc trên bên phải) để đổi mật khẩu và mở trang Quản trị.
+3. Mở website, bấm **Đăng nhập** ở góc trên bên phải, dùng tài khoản `fete`. Trang Quản trị tự mở. Đổi mật khẩu ở biểu tượng Tài khoản.
 
 ## Bước 3. Trước khi mời CBNV
 
@@ -27,8 +27,10 @@ Có 2 file: `index.html` (website) và `Code.gs` (máy chủ chạy trên Google
 
 ## Cần biết
 
-- **Ảnh**: ảnh tải lên nằm trong một thư mục Google Drive ở chế độ "ai có link đều xem được", vì website cần hiển thị ảnh. Người ngoài không thấy danh sách, nhưng ai có link của một tấm ảnh thì mở được ảnh đó.
-- **Bảo mật**: `index.html` là file công khai, nên không viết thông tin nội bộ vào file này. Nội dung và danh sách nhân viên chỉ tải về sau khi đăng nhập.
+- **Ảnh**: ảnh tải lên nằm trong một thư mục Google Drive ở chế độ "ai có link đều xem được", vì website cần hiển thị ảnh. Ai có link của một tấm ảnh thì mở được ảnh đó.
+- **Bảo mật**: `index.html` là file công khai, nên không viết thông tin nội bộ vào file này. Tài khoản và danh sách đăng ký sự kiện chỉ quản trị viên xem được.
+- **Ai xem được website**: mặc định ai có link cũng xem được nội dung đã duyệt, kể cả tên và ảnh CBNV, không cần đăng nhập. Muốn chỉ CBNV có tài khoản mới xem được thì vào **Quản trị > Cài đặt**, đặt "Cho xem website khi chưa đăng nhập" thành **Không**.
+- **Khi nào cần đăng nhập**: gửi bài, bình luận, thả cảm xúc, bình chọn, trả lời câu hỏi và đăng ký sự kiện.
 - **Quên mật khẩu fete**: trong Apps Script, chạy hàm `datLaiMatKhauFete` và xem nhật ký.
 - **Sửa Code.gs**: phải vào **Triển khai > Quản lý các tùy chọn triển khai > Chỉnh sửa > Phiên bản mới** thì thay đổi mới có hiệu lực.
 - **Sau 2027**: website tự thêm năm mới. Đổi tên, khẩu hiệu và ngày đếm ngược trong Cài đặt.

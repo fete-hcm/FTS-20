@@ -78,7 +78,13 @@ function handle_(q) {
     if (!u || !u.active || mac_(u.salt + '|' + q.pass) !== u.hash) { C.put(k, String(n + 1), 900); throw new Error('Tên đăng nhập hoặc mật khẩu chưa đúng.'); }
     C.remove(k); return { token: token_(u), view: CORE.view(rows_(), u, us) };
   }
-  us = users_(); me = me_(q.token, us);
+  us = users_();
+  if (q.a === 'boot' && !q.token) { // khách: chỉ đọc nội dung đã duyệt
+    var o = CORE.view(rows_(), { user: '', name: 'Khách', dept: '', role: 'guest' }, us);
+    if (o.set.xemtudo === 'Không') throw new Error('LOGIN');
+    return o;
+  }
+  me = me_(q.token, us);
   if (q.a === 'boot') return CORE.view(rows_(), me, us);
   if (q.a === 'upload') {
     var m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(q.data || ''); if (!m || m[3].length > 8e6) throw new Error('Ảnh không hợp lệ hoặc quá lớn.');
