@@ -37,7 +37,7 @@ Email đi từ tài khoản Google đã cài máy chủ. Nếu nhóm email chỉ
 ## Cần biết
 
 - **Ảnh**: ảnh tải lên nằm trong một thư mục Google Drive ở chế độ "ai có link đều xem được", vì website cần hiển thị ảnh. Ai có link của một tấm ảnh thì mở được ảnh đó.
-- **Bảo mật**: `index.html` là file công khai, nên không viết thông tin nội bộ vào file này. Tài khoản và danh sách đăng ký sự kiện chỉ quản trị viên xem được.
+- **Bảo mật**: `index.html` là file công khai và không chứa nội dung công ty, nên không viết thông tin nội bộ vào file này. `Code.gs` có chứa số liệu ban đầu: chỉ dán vào Apps Script, không đưa lên GitHub hoặc Netlify. Tài khoản và danh sách đăng ký sự kiện chỉ quản trị viên xem được.
 - **Ai xem được website**: mặc định ai có link cũng xem được nội dung đã duyệt, kể cả tên và ảnh CBNV, không cần đăng nhập. Muốn chỉ CBNV có tài khoản mới xem được thì vào **Quản trị > Cài đặt**, đặt "Cho xem website khi chưa đăng nhập" thành **Không**.
 - **Khi nào cần đăng nhập**: gửi bài và lời cảm ơn ở mục Chia sẻ, bình luận, thả cảm xúc, bình chọn, trả lời câu hỏi và đăng ký sự kiện.
 - **Quên mật khẩu fete**: trong Apps Script, chạy hàm `datLaiMatKhauFete` và xem nhật ký.

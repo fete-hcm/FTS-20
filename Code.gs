@@ -21,6 +21,7 @@ function setup() {
   });
   MailApp.getRemainingDailyQuota(); // xin quyền gửi email
   if (sh_('DATA').getLastRow() < 2) write_(SEED.live, []);
+  else { var cu = rows_(), moi = SEED.nang(cu); if (moi.length) { write_(moi, []); Logger.log('Đã cập nhật quá trình tăng vốn.'); } }
   if (!users_().fete) Logger.log('TÀI KHOẢN QUẢN TRỊ: fete   MẬT KHẨU: ' + addUser_('fete', 'Ban FETE', 'FETE', 'admin'));
   else Logger.log('Đã cài đặt từ trước. Quên mật khẩu fete thì chạy hàm datLaiMatKhauFete.');
 }
@@ -333,5 +334,48 @@ var SEED = (function () {
   b('alb-hautruong', 'album', { title: 'Hình ảnh hậu trường', loai: 'Hậu trường' });
   b('alb-noibo', 'album', { title: 'Hoạt động nội bộ qua các năm', loai: 'Sự kiện' });
   var U = { cbnv: { name: 'CBNV xem thử', dept: '', role: 'user' }, fete: { name: 'Quản trị xem thử', dept: 'Ban FETE', role: 'admin' } };
-  return { rows: R, users: U, live: R };
+  // --- Quá trình tăng vốn: số liệu do FETE cung cấp ngày 25/12/2026. Mỗi dòng: thời gian|số tiền (đồng)|nội dung ---
+  var TV = ['13/7/2007|200.000.000.000|Thành lập Công ty.',
+    '11/2007|440.000.000.000|Phát hành cho cổ đông hiện hữu và cán bộ công nhân viên với số lượng là 24.000.000 cổ phiếu.',
+    '4/2011|550.000.000.000|Tăng vốn từ việc phát hành 11.000.000 cổ phiếu riêng lẻ cho SBI Securities.',
+    '6/2012|733.323.900.000|Tăng vốn từ chia thưởng cổ phiếu theo tỷ lệ 3:1 cho cổ đông hiện hữu.',
+    '6/2015|806.648.700.000|Tăng vốn cổ phần từ nguồn vốn chủ sở hữu, tỷ lệ 10:1 cho cổ đông hiện hữu.',
+    '6/2016|903.437.270.000|Phát hành cổ phiếu để trả cổ tức cho cổ đông, tỷ lệ 12%.',
+    '6/2017|993.769.520.000|Phát hành cổ phiếu để trả cổ tức cho cổ đông, tỷ lệ 10%.',
+    '6/2018|1.093.136.880.000|Phát hành cổ phiếu để trả cổ tức cho cổ đông, tỷ lệ 10%.',
+    '6/2019|1.202.440.510.000|Phát hành cổ phiếu để trả cổ tức cho cổ đông, tỷ lệ 10%.',
+    '7/2020|1.322.673.490.000|Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 10%.',
+    '6/2021|1.454.930.970.000|Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 10%.',
+    '7/2021|1.475.672.970.000|Phát hành cổ phiếu theo chương trình lựa chọn cho người lao động trong Công ty năm 2021.',
+    '9/2022|1.950.599.510.000|Phát hành cổ phiếu theo chương trình lựa chọn cho người lao động trong Công ty năm 2022. Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 20%. Phát hành cổ phiếu cho cổ đông hiện hữu với giá 10.000 đồng/cổ phần, tỷ lệ 10%.',
+    '6/2023|2.145.649.870.000|Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 10%.',
+    '6/2024|3.003.894.160.000|Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 40%.',
+    '6/2024|3.059.193.660.000|Phát hành cổ phiếu theo chương trình lựa chọn cho người lao động trong Công ty năm 2024.',
+    '6/2025|3.365.096.090.000|Phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu cho cổ đông hiện hữu, tỷ lệ 10%.',
+    '7/2025|3.464.980.090.000|Phát hành cổ phiếu theo chương trình lựa chọn cho người lao động trong Công ty năm 2025.'];
+  /* Đưa bảng trên vào dữ liệu đang có, chỉ chạy một lần, giữ nguyên phần quản trị viên tự viết. Trả về các dòng đã đổi. */
+  function nang(rows) {
+    var set = rows.filter(function (r) { return r.col === 'set'; })[0], out = [], by = {}, cu = /^[\d\/]+: (tăng vốn điều lệ|tiếp tục tăng) lên/;
+    if (!set || set.d.tangvon) return out;
+    set.d.tangvon = TV.join('\n'); out.push(set);
+    if (!/^2018\|/m.test(set.d.von || '')) set.d.von = String(set.d.von || '').replace(/^(2017\|.*)$/m, '$1\n2018|1093');
+    TV.slice(1).forEach(function (l) {
+      var p = l.split('|'), y = p[0].slice(-4), ty = Math.round(p[1].replace(/\./g, '') / 1e8) / 10, t = String(ty).split('.');
+      (by[y] = by[y] || []).push(p[0] + ': vốn điều lệ đạt ' + t[0].replace(/\B(?=(\d{3})+$)/g, '.') + (t[1] ? ',' + t[1] : '') + ' tỷ đồng. ' + p[2]);
+    });
+    if (!rows.some(function (r) { return r.col === 'year' && r.d.nam === '2018'; })) {
+      var m = { id: 'moc-2018', col: 'year', st: 'ok', by: 'mau', at: '2026-12-25T14:45:00.000Z', d: { nam: '2018', title: 'Vượt mốc 1.000 tỷ đồng', body: by[2018].join('\n') } };
+      rows.push(m); out.push(m);
+    }
+    rows.forEach(function (r) {
+      if (r.col !== 'year' || !by[r.d.nam]) return;
+      var a = String(r.d.body || '').split('\n'), i = a.findIndex(function (x) { return cu.test(x); }); if (i < 0) return;
+      a[i] = by[r.d.nam].join('\n'); r.d.body = a.filter(function (x) { return !cu.test(x); }).join('\n');
+      if (r.d.nam === '2019' && r.d.title === 'Vượt mốc 1.000 tỷ đồng') r.d.title = 'Công ty chứng khoán tiêu biểu';
+      out.push(r);
+    });
+    return out;
+  }
+  nang(R);
+  return { rows: R, users: U, live: R, nang: nang };
 })();
