@@ -19,6 +19,7 @@ function setup() {
     s.getRange(1, 1, s.getMaxRows(), x[1].length).setNumberFormat('@');
     s.getRange(1, 1, 1, x[1].length).setValues([x[1]]); s.setFrozenRows(1);
   });
+  MailApp.getRemainingDailyQuota(); // xin quyền gửi email
   if (sh_('DATA').getLastRow() < 2) write_(SEED.live, []);
   if (!users_().fete) Logger.log('TÀI KHOẢN QUẢN TRỊ: fete   MẬT KHẨU: ' + addUser_('fete', 'Ban FETE', 'FETE', 'admin'));
   else Logger.log('Đã cài đặt từ trước. Quên mật khẩu fete thì chạy hàm datLaiMatKhauFete.');
@@ -104,6 +105,17 @@ function handle_(q) {
       setPass_(me.user, String(q.pass)); SpreadsheetApp.flush(); return { token: token_(users_()[me.user]) };
     }
     if (me.role !== 'admin') throw new Error('Chỉ quản trị viên được thực hiện thao tác này.');
+    if (q.a === 'notify') {
+      var all = rows_(), it = all.filter(function (r) { return r.id === q.id; })[0], st = all.filter(function (r) { return r.col === 'set'; })[0];
+      var to = String(st && st.d.emailtb || '').split(/[,;\s]+/).filter(Boolean);
+      if (!it) throw new Error('Nội dung không còn.');
+      if (!to.length || to.length > 50 || !to.every(function (e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e); })) throw new Error('Email nhận thông báo trong Cài đặt chưa đúng (tối đa 50 địa chỉ).');
+      if (!String(q.subject || '').trim() || !String(q.body || '').trim()) throw new Error('Thiếu tiêu đề hoặc nội dung.');
+      if (MailApp.getRemainingDailyQuota() < to.length) throw new Error('Hôm nay đã hết lượt gửi email của tài khoản Google. Hãy thử lại vào ngày mai.');
+      MailApp.sendEmail({ to: to.join(','), subject: String(q.subject).slice(0, 200), body: String(q.body).slice(0, 5000), name: 'FETE - Ban gắn kết và sự kiện' });
+      it.d.tb = new Date().toISOString(); write_([it], []); SpreadsheetApp.flush();
+      return { msg: 'Đã gửi email đến ' + to.length + ' địa chỉ.', view: CORE.view(rows_(), me, us) };
+    }
     if (q.a === 'users') return list_(us);
     if (q.a === 'useradd') {
       var made = [], seen = {};
@@ -137,6 +149,7 @@ var CORE = (function () {
     intro: { toi: 120, phong: 120, body: 2000, img: 700000 },
     mail: { title: 160, body: 4000 }
   };
+  var MO = ['post', 'thanks', 'mail']; // CBNV chỉ gửi được nội dung ở mục Chia sẻ
   var EMO = ['👍', '❤️', '😄', '🔥'];
   var PTS = { post: 20, memo: 15, photo: 10, intro: 10, thanks: 5, reg: 10, vt: 5, cm: 2, quiz: 5 };
   var DANH = [[300, 'Huyền thoại đường ray'], [150, 'Trưởng tàu'], [80, 'Trưởng toa'], [30, 'Hành khách thân thiết'], [0, 'Hành khách mới']];
@@ -156,7 +169,7 @@ var CORE = (function () {
     function add(u, n) { if (users[u]) pts[u] = (pts[u] || 0) + n; }
     rows.forEach(function (r) {
       var d = r.d, mine = r.by === me.user, w;
-      if (r.col === 'set') { o.set = d; return; }
+      if (r.col === 'set') { for (var z in d) if (ad || z !== 'emailtb') o.set[z] = d[z]; return; }
       if (r.col === 'rx') { var m = o.rx[d.t] = o.rx[d.t] || {}; m[d.e] = (m[d.e] || 0) + 1; if (mine) o.myrx[d.t] = d.e; return; }
       if (r.col === 'vt') { var v = o.vt[d.c] = o.vt[d.c] || {}; v[d.o] = (v[d.o] || 0) + 1; if (mine) o.myvt[d.c] = d.o; add(r.by, PTS.vt); return; }
       if (r.col === 'reg') { o.reg[d.e] = (o.reg[d.e] || 0) + 1; if (mine) o.myreg[d.e] = 1; add(r.by, PTS.reg); if (ad) { w = nm(users, r.by); o.regs.push({ e: d.e, user: r.by, name: w.name, dept: w.dept, at: r.at }); } return; }
@@ -195,6 +208,7 @@ var CORE = (function () {
     p = p || {};
     if (t === 'submit') {
       var f = Object.prototype.hasOwnProperty.call(UGC, p.col) ? UGC[p.col] : bad('Loại nội dung không hợp lệ.'), d = {};
+      if (!ad && MO.indexOf(p.col) < 0) bad('Mục này chỉ quản trị viên được thêm nội dung.');
       for (var k in f) if (p.d && p.d[k]) d[k] = txt(p.d[k], f[k]);
       if (!okUrl(d.img)) bad('Ảnh không hợp lệ.');
       if (p.col === 'photo' ? !d.img : !d.body) bad(p.col === 'photo' ? 'Bạn chưa chọn ảnh.' : 'Bạn chưa viết nội dung.');
@@ -206,6 +220,7 @@ var CORE = (function () {
     if (t === 'comment') {
       var s = txt(p.text, 1000); if (!s) bad('Bạn chưa viết bình luận.');
       if (!/^[\w-]{1,60}$/.test(p.t || '')) bad('Không tìm thấy bài viết.');
+      if (!get(p.t)) bad('Không tìm thấy bài viết.');
       var hold = set.duyetbl === 'Có' && !ad;
       return { put: [row(ctx.id(), 'cm', hold ? 'cho' : 'ok', { t: p.t, text: s })], msg: hold ? 'Bình luận sẽ hiện sau khi BTC duyệt.' : 'Đã gửi bình luận.' };
     }
@@ -239,7 +254,7 @@ var CORE = (function () {
     }
     if (t === 'remove') {
       var x = get(p.id); if (!x) bad('Nội dung không còn.');
-      if (!ad && !(x.by === me.user && (UGC[x.col] || x.col === 'cm'))) bad('Bạn không có quyền xoá.');
+      if (!ad && !(x.by === me.user && (MO.indexOf(x.col) >= 0 || x.col === 'cm'))) bad('Bạn không có quyền xoá.');
       return { del: [p.id].concat(rows.filter(function (r) { return (r.col === 'cm' || r.col === 'rx') && r.d.t === p.id; }).map(function (r) { return r.id; })), msg: 'Đã xoá.' };
     }
     if (!ad) bad('Chỉ quản trị viên được thực hiện thao tác này.');
@@ -251,9 +266,10 @@ var CORE = (function () {
     if (t === 'save') {
       if (CONTENT.indexOf(p.col) < 0) bad('Mục không hợp lệ.');
       var g = {}, had = p.id && get(p.id);
-      for (var j in p.d) if (p.d[j] !== '' && j !== 'mau') g[j] = txt(p.d[j], j === 'img' ? 700000 : 20000);
+      for (var j in p.d) if (p.d[j] !== '' && j !== 'mau' && j !== 'tb') g[j] = txt(p.d[j], j === 'img' ? 700000 : 20000);
       if (!okUrl(g.img)) bad('Link ảnh phải bắt đầu bằng https://');
       if (g.link && !/^https:\/\//.test(g.link)) bad('Link phải bắt đầu bằng https://');
+      if (had && had.d.tb) g.tb = had.d.tb;
       return { put: [had ? { id: had.id, col: had.col, st: had.st, by: had.by, at: had.at, d: g } : row(ctx.id(), p.col, 'ok', g)], msg: 'Đã lưu.' };
     }
     if (t === 'set') { var h = {}; for (var l in p.d) h[l] = txt(p.d[l], 6000); return { put: [row('set', 'set', 'ok', h)], msg: 'Đã lưu cài đặt.' }; }
