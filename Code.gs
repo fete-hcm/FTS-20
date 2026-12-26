@@ -61,7 +61,7 @@ function me_(tk, us) {
   try { p = Utilities.newBlob(Utilities.base64DecodeWebSafe(a[0])).getDataAsString(); } catch (e) { throw new Error('LOGIN'); }
   if (mac_(p) !== a[1]) throw new Error('LOGIN');
   var b = p.split('|'), u = us[b[0]];
-  if (!u || !u.active || Number(b[1]) < Date.now() || u.hash.slice(0, 8) !== b[2]) throw new Error('LOGIN');
+  if (!u || !u.active || u.role !== 'admin' || Number(b[1]) < Date.now() || u.hash.slice(0, 8) !== b[2]) throw new Error('LOGIN');
   return u;
 }
 function ctx_() { return { now: new Date().toISOString(), today: Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd'), id: function () { return 'n' + Utilities.getUuid().replace(/-/g, '').slice(0, 16); } }; }
@@ -77,18 +77,21 @@ function handle_(q) {
     var name = String(q.user || '').trim().toLowerCase(), k = 'f' + name.slice(0, 60), n = Number(C.get(k) || 0);
     if (n >= 8) throw new Error('Sai quá nhiều lần. Vui lòng thử lại sau 15 phút.');
     us = users_(); var u = us[name];
-    if (!u || !u.active || mac_(u.salt + '|' + q.pass) !== u.hash) { C.put(k, String(n + 1), 900); throw new Error('Tên đăng nhập hoặc mật khẩu chưa đúng.'); }
+    if (!u || !u.active || u.role !== 'admin' || mac_(u.salt + '|' + q.pass) !== u.hash) { C.put(k, String(n + 1), 900); throw new Error('Tên đăng nhập hoặc mật khẩu chưa đúng.'); }
     C.remove(k); return { token: token_(u), view: CORE.view(rows_(), u, us) };
   }
   us = users_();
-  if (q.a === 'boot' && !q.token) { // khách: chỉ đọc nội dung đã duyệt
-    var o = CORE.view(rows_(), { user: '', name: 'Khách', dept: '', role: 'guest' }, us);
-    if (o.set.xemtudo === 'Không') throw new Error('LOGIN');
-    return o;
+  // Chỉ FETE có tài khoản. CBNV là khách, nhận biết bằng mã riêng của trình duyệt (chỉ lưu bản đã mã hoá).
+  if (q.token) me = me_(q.token, us);
+  else {
+    me = { user: /^[0-9a-f]{32}$/.test(q.dev || '') ? 'k-' + mac_('may|' + q.dev).replace(/[^A-Za-z0-9]/g, '').slice(0, 20) : '', name: '', dept: '', role: 'guest' };
+    var st0 = rows_().filter(function (r) { return r.col === 'set'; })[0];
+    if (st0 && st0.d.xemtudo === 'Không') throw new Error('LOGIN');
+    if (q.a !== 'boot') chan_(C, me.user, q.a);
   }
-  me = me_(q.token, us);
   if (q.a === 'boot') return CORE.view(rows_(), me, us);
   if (q.a === 'upload') {
+    if (!me.user) throw new Error('Trình duyệt chưa sẵn sàng. Hãy tải lại trang.');
     var m = /^data:(image\/(jpeg|png|webp));base64,(.+)$/.exec(q.data || ''); if (!m || m[3].length > 8e6) throw new Error('Ảnh không hợp lệ hoặc quá lớn.');
     var file = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER')).createFile(Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], me.user + '-' + Date.now() + '.' + m[2]));
     return { url: 'https://lh3.googleusercontent.com/d/' + file.getId() + '=w1600' };
@@ -117,26 +120,18 @@ function handle_(q) {
       it.d.tb = new Date().toISOString(); write_([it], []); SpreadsheetApp.flush();
       return { msg: 'Đã gửi email đến ' + to.length + ' địa chỉ.', view: CORE.view(rows_(), me, us) };
     }
-    if (q.a === 'users') return list_(us);
-    if (q.a === 'useradd') {
-      var made = [], seen = {};
-      (q.list || []).slice(0, 100).forEach(function (x) {
-        var id = String(x.user || '').trim().toLowerCase();
-        if (!/^[a-z0-9._-]{2,40}$/.test(id) || !x.name) { made.push({ user: id || '?', err: 'Tên đăng nhập hoặc họ tên không hợp lệ' }); return; }
-        if (us[id] || seen[id]) { made.push({ user: id, err: 'Đã có tài khoản' }); return; }
-        seen[id] = 1; made.push({ user: id, name: x.name, pass: addUser_(id, String(x.name).slice(0, 80), String(x.dept || '').slice(0, 80), 'user') });
-      });
-      SpreadsheetApp.flush(); return { made: made, users: list_(users_()) };
-    }
-    var t = us[q.user]; if (!t) throw new Error('Không có tài khoản này.');
-    if (q.a === 'userreset') { return { pass: setPass_(t.user, rnd_()) }; }
-    if (t.user === me.user) throw new Error('Không thể tự khoá hoặc đổi quyền của chính mình.');
-    if (q.a === 'userlock') { sh_('USERS').getRange(t.row, 5).setValue(t.active ? '0' : '1'); SpreadsheetApp.flush(); return list_(users_()); }
-    if (q.a === 'userrole') { sh_('USERS').getRange(t.row, 4).setValue(t.role === 'admin' ? 'user' : 'admin'); SpreadsheetApp.flush(); return list_(users_()); }
     throw new Error('Thao tác không hợp lệ.');
   } finally { L.releaseLock(); }
 }
-function list_(us) { return Object.keys(us).map(function (k) { var u = us[k]; return { user: u.user, name: u.name, dept: u.dept, role: u.role, active: u.active }; }); }
+// Giới hạn số lần gửi của khách, tránh bị gửi rác
+function chan_(C, u, a) {
+  if (!u) throw new Error('Trình duyệt chưa sẵn sàng. Hãy tải lại trang.');
+  [['g' + u, 60], ['g-chung', 1500]].concat(a === 'upload' ? [['a' + u, 10], ['a-chung', 150]] : []).forEach(function (x) {
+    var o = Math.floor(Date.now() / 6e5), k = x[0] + '-' + o, n = Number(C.get(k) || 0);
+    if (n >= x[1]) throw new Error('Có quá nhiều lượt gửi. Vui lòng thử lại sau 10 phút.');
+    C.put(k, String(n + 1), 900);
+  });
+}
 
 /* ===== LOGIC DÙNG CHUNG (bản xem thử trong trình duyệt và máy chủ Google Apps Script chạy cùng đoạn này) ===== */
 var CORE = (function () {
@@ -160,45 +155,48 @@ var CORE = (function () {
 
   function bad(m) { throw new Error(m); }
   function okUrl(u) { return !u || /^(https:\/\/|data:image\/(jpeg|png|webp|gif);base64,|art:[a-z]+$)/.test(u); }
+  function chuanTen(s) { return String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim(); }
   function nm(users, u) { var x = users[u]; return x ? { name: x.name, dept: x.dept } : { name: 'CBNV FPTS', dept: '' }; }
   function options(d) { return String(d.luachon || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
 
   /* Gom dữ liệu cho một người xem: chỉ trả về những gì người đó được phép thấy */
   function view(rows, me, users) {
     var ad = me.role === 'admin', o = { me: { user: me.user, name: me.name, dept: me.dept, role: me.role }, items: {}, set: {}, rx: {}, myrx: {}, cm: {}, vt: {}, myvt: {}, reg: {}, myreg: {}, quiz: {}, board: [], rank: null };
-    var pts = {}, cms = {}, add = function (u, n) { if (users[u] && users[u].role !== 'admin') pts[u] = (pts[u] || 0) + n; };
+    var pts = {}, cms = {}, ten = {}, toi = {};
+    // Điểm tính theo tên và phòng ban người gửi đã ghi
+    var add = function (r, n) { var u = users[r.by], k = r.d.k || r.by; if (!n || (u ? u.role === 'admin' : !r.d.author)) return; pts[k] = (pts[k] || 0) + n; ten[k] = ten[k] || ai(r); if (me.user && r.by === me.user) toi[k] = 1; };
+    var ai = function (r) { var w = nm(users, r.by); return { name: r.d.author || w.name, dept: r.d.author ? r.d.authorDept || '' : w.dept }; };
     CONTENT.concat(Object.keys(UGC)).forEach(function (c) { o.items[c] = []; });
     if (ad) o.regs = [];
     rows.forEach(function (r) {
-      var d = r.d, mine = r.by === me.user, w;
+      var d = r.d, mine = !!me.user && r.by === me.user, w;
       if (r.col === 'set') { for (var z in d) if (ad || z !== 'emailtb') o.set[z] = d[z]; return; }
       if (r.col === 'rx') { var m = o.rx[d.t] = o.rx[d.t] || {}; m[d.e] = (m[d.e] || 0) + 1; if (mine) o.myrx[d.t] = d.e; return; }
-      if (r.col === 'vt') { var v = o.vt[d.c] = o.vt[d.c] || {}; arr(d.o).forEach(function (i) { v[i] = (v[i] || 0) + 1; }); if (mine) o.myvt[d.c] = arr(d.o); add(r.by, PTS.vt); return; }
-      if (r.col === 'reg') { o.reg[d.e] = (o.reg[d.e] || 0) + 1; if (mine) o.myreg[d.e] = 1; add(r.by, PTS.reg); if (ad) { w = nm(users, r.by); o.regs.push({ e: d.e, user: r.by, name: w.name, dept: w.dept, at: r.at }); } return; }
-      if (r.col === 'qz') { add(r.by, d.s * PTS.quiz); if (mine) o.quiz[d.c || THI0] = d; return; }
+      if (r.col === 'vt') { var v = o.vt[d.c] = o.vt[d.c] || {}; arr(d.o).forEach(function (i) { v[i] = (v[i] || 0) + 1; }); if (mine) o.myvt[d.c] = arr(d.o); add(r, PTS.vt); return; }
+      if (r.col === 'reg') { o.reg[d.e] = (o.reg[d.e] || 0) + 1; if (mine) o.myreg[d.e] = 1; add(r, PTS.reg); if (ad) { w = ai(r); o.regs.push({ id: r.id, e: d.e, name: w.name, dept: w.dept, at: r.at }); } return; }
+      if (r.col === 'qz') { add(r, d.s * PTS.quiz); if (mine) o.quiz[d.c || THI0] = d; return; }
       if (r.col === 'cm') {
         if (r.st !== 'ok' && !mine && !ad) return;
-        if (r.st === 'ok') { cms[r.by] = (cms[r.by] || 0) + 1; if (cms[r.by] <= 25) add(r.by, PTS.cm); }
-        w = nm(users, r.by);
-        (o.cm[d.t] = o.cm[d.t] || []).push({ id: r.id, st: r.st, at: r.at, mine: mine, name: d.author || w.name, dept: w.dept, text: d.text });
+        if (r.st === 'ok') { w = d.k || r.by; cms[w] = (cms[w] || 0) + 1; if (cms[w] <= 25) add(r, PTS.cm); }
+        w = ai(r);
+        (o.cm[d.t] = o.cm[d.t] || []).push({ id: r.id, st: r.st, at: r.at, mine: mine, name: w.name, dept: w.dept, text: d.text });
         return;
       }
       if (!o.items[r.col]) return;
       if (r.col === 'mail' && !ad) return;
       if (r.st !== 'ok' && !mine && !ad) return;
-      if (UGC[r.col] && r.st === 'ok') add(r.by, PTS[r.col] || 0);
+      if (UGC[r.col] && r.st === 'ok') add(r, PTS[r.col] || 0);
       var x = { id: r.id, col: r.col, st: r.st, at: r.at, mine: mine };
       for (var k in d) x[k] = d[k];
       if (r.col === 'quiz' && !ad) delete x.dung;
-      if (UGC[r.col]) { w = nm(users, r.by); x.name = d.author || w.name; x.dept = d.authorDept || w.dept; }
+      delete x.k; if (UGC[r.col]) { w = ai(r); x.name = w.name; x.dept = w.dept; }
       o.items[r.col].push(x);
     });
-    // Bảng xếp hạng chỉ trả về cho người đã đăng nhập
-    if (o.set.bxh !== 'Không' && me.role !== 'guest') {
+    if (o.set.bxh !== 'Không') {
       var ds = danh(o.set), tt = function (p) { return ds.filter(function (x) { return p >= x.p; }).pop() || { t: '', q: '' }; };
-      var b = Object.keys(pts).map(function (u) { var n = nm(users, u); return { name: n.name, dept: n.dept, pts: pts[u], me: u === me.user, title: tt(pts[u]).t }; }).sort(function (x, y) { return y.pts - x.pts; });
+      var b = Object.keys(pts).map(function (u) { var n = ten[u]; return { name: n.name, dept: n.dept, pts: pts[u], me: !!toi[u], title: tt(pts[u]).t }; }).sort(function (x, y) { return y.pts - x.pts; });
       b.forEach(function (x, i) { x.pos = i && b[i - 1].pts === x.pts ? b[i - 1].pos : i + 1; });
-      o.rank = b.filter(function (x) { return x.me; })[0] || { pts: 0, pos: 0, title: tt(0).t }; o.board = b.slice(0, 20);
+      o.rank = b.filter(function (x) { return x.me; })[0] || null; o.board = b.slice(0, 20);
     }
     return o;
   }
@@ -210,6 +208,15 @@ var CORE = (function () {
     var row = function (id, col, st, d) { return { id: id, col: col, st: st, by: me.user, at: ctx.now, d: d }; };
     var txt = function (s, n) { s = String(s == null ? '' : s).trim(); if (s.length > n) bad('Nội dung quá dài (tối đa ' + n + ' ký tự).'); return s; };
     p = p || {};
+    // CBNV không có tài khoản: phải ghi tên và phòng ban. Mỗi trình duyệt có một mã riêng để sửa, xoá phần mình đã gửi.
+    if (!me.user) bad('Trình duyệt chưa sẵn sàng. Hãy tải lại trang.');
+    var ky = function (d) {
+      if (ad) return d;
+      var a = p.ai || {}, n = txt(a.n, 80).replace(/\s+/g, ' '), b = txt(a.p, 80).replace(/\s+/g, ' ');
+      if (n.length < 2) bad('Bạn chưa ghi họ tên.'); if (b.length < 2) bad('Bạn chưa ghi phòng ban.');
+      d.author = n; d.authorDept = b; d.k = chuanTen(n) + '|' + chuanTen(b); return d;
+    };
+    var trung = function (col, key, val, m) { var k = ky({}).k; if (k && rows.some(function (r) { return r.col === col && (r.d[key] || THI0) === val && r.d.k === k && r.by !== me.user; })) bad('Tên và phòng ban này đã ' + m + ' từ máy khác. Nếu có nhầm lẫn, hãy báo Ban FETE.'); };
     if (t === 'submit') {
       var f = Object.prototype.hasOwnProperty.call(UGC, p.col) ? UGC[p.col] : bad('Loại nội dung không hợp lệ.'), d = {};
       if (!ad && MO.indexOf(p.col) < 0) bad('Mục này chỉ quản trị viên được thêm nội dung.');
@@ -220,14 +227,14 @@ var CORE = (function () {
       if (p.col === 'post' && !d.title) bad('Bạn chưa đặt tiêu đề.');
       if ((p.col === 'thanks' || p.col === 'intro') && !d.toi) bad('Bạn chưa ghi tên đồng nghiệp.');
       var wait = !ad && p.col !== 'mail';
-      return { put: [row(ctx.id(), p.col, wait ? 'cho' : 'ok', d)], msg: p.col === 'mail' ? 'Đã gửi tới Ban FETE.' : wait ? 'Đã gửi. Bài sẽ hiện sau khi BTC duyệt.' : 'Đã đăng.' };
+      return { put: [row(ctx.id(), p.col, wait ? 'cho' : 'ok', ky(d))], msg: p.col === 'mail' ? 'Đã gửi tới Ban FETE.' : wait ? 'Đã gửi. Bài sẽ hiện sau khi FETE duyệt.' : 'Đã đăng.' };
     }
     if (t === 'comment') {
       var s = txt(p.text, 1000); if (!s) bad('Bạn chưa viết bình luận.');
       if (!/^[\w-]{1,60}$/.test(p.t || '')) bad('Không tìm thấy bài viết.');
       if (!get(p.t)) bad('Không tìm thấy bài viết.');
-      var hold = set.duyetbl === 'Có' && !ad;
-      return { put: [row(ctx.id(), 'cm', hold ? 'cho' : 'ok', { t: p.t, text: s })], msg: hold ? 'Bình luận sẽ hiện sau khi BTC duyệt.' : 'Đã gửi bình luận.' };
+      var hold = set.duyetcm !== 'Không' && !ad;
+      return { put: [row(ctx.id(), 'cm', hold ? 'cho' : 'ok', ky({ t: p.t, text: s }))], msg: hold ? 'Bình luận sẽ hiện sau khi FETE duyệt.' : 'Đã gửi bình luận.' };
     }
     if (t === 'react') {
       if (EMO.indexOf(p.e) < 0 || !/^[\w-]{1,60}$/.test(p.t || '')) bad('Không hợp lệ.');
@@ -238,9 +245,10 @@ var CORE = (function () {
       var c = get(p.c); if (!c || c.col !== 'contest' || c.st !== 'ok') bad('Không tìm thấy cuộc bình chọn.');
       if ((c.d.tu && ctx.today < c.d.tu) || (c.d.den && ctx.today > c.d.den)) bad('Cuộc bình chọn hiện không mở.');
       if (!(p.o >= 0 && p.o < options(c.d).length)) bad('Lựa chọn không hợp lệ.');
+      trung('vt', 'c', p.c, 'bình chọn');
       var vi = 'vt|' + me.user + '|' + p.c, cu = get(vi) ? arr(get(vi).d.o) : [], so = Number(p.o), max = Math.max(1, Number(c.d.sophieu) || 1);
       if (cu.indexOf(so) >= 0) cu = cu.filter(function (i) { return i !== so; }); else if (max === 1) cu = [so]; else { if (cu.length >= max) bad('Mỗi người chọn tối đa ' + max + '. Bỏ một lựa chọn cũ trước.'); cu = cu.concat([so]); }
-      return cu.length ? { put: [row(vi, 'vt', 'ok', { c: p.c, o: cu })], msg: 'Đã ghi nhận bình chọn.' } : { del: [vi], msg: 'Đã bỏ bình chọn.' };
+      return cu.length ? { put: [row(vi, 'vt', 'ok', get(vi) && get(vi).d.k ? { c: p.c, o: cu, author: get(vi).d.author, authorDept: get(vi).d.authorDept, k: get(vi).d.k } : ky({ c: p.c, o: cu }))], msg: 'Đã ghi nhận bình chọn.' } : { del: [vi], msg: 'Đã bỏ bình chọn.' };
     }
     if (t === 'reg') {
       var e = get(p.e); if (!e || e.col !== 'event' || e.st !== 'ok') bad('Không tìm thấy sự kiện.');
@@ -250,17 +258,19 @@ var CORE = (function () {
       if (e.d.dangky === 'Không') bad('Sự kiện này không cần đăng ký.');
       if (e.d.han && ctx.today > e.d.han) bad('Đã hết hạn đăng ký.');
       if (Number(e.d.socho) && rows.filter(function (r) { return r.col === 'reg' && r.d.e === p.e; }).length >= Number(e.d.socho)) bad('Sự kiện đã đủ chỗ.');
-      return { put: [row(gi, 'reg', 'ok', { e: p.e })], msg: 'Đã đăng ký tham gia.' };
+      trung('reg', 'e', p.e, 'đăng ký'); var dk = ky({ e: p.e });
+      return { put: [row(gi, 'reg', 'ok', dk)], msg: dk.author ? 'Đã đăng ký cho ' + dk.author + ', ' + dk.authorDept + '.' : 'Đã đăng ký tham gia.' };
     }
     if (t === 'quiz') {
       var th = String(p.c || THI0), ct = get(th), qi = 'qz|' + me.user + '|' + th;
       if (!ct || ct.col !== 'contest' || ct.st !== 'ok') bad('Không tìm thấy cuộc thi.');
       if ((ct.d.tu && ctx.today < ct.d.tu) || (ct.d.den && ctx.today > ct.d.den)) bad('Cuộc thi hiện không mở.');
       if (get(qi) || (th === THI0 && get('qz|' + me.user))) bad('Bạn đã trả lời rồi.');
+      trung('qz', 'c', th, 'trả lời');
       var qs = rows.filter(function (r) { return r.col === 'quiz' && r.st === 'ok' && (r.d.thi || THI0) === th; }), n = 0, key = {};
       if (!qs.length) bad('Chưa có câu hỏi.');
       qs.forEach(function (q) { key[q.id] = Number(q.d.dung) - 1; if (p.a && Number(p.a[q.id]) === key[q.id] && p.a[q.id] !== '') n++; });
-      return { put: [row(qi, 'qz', 'ok', { c: th, s: n, n: qs.length, key: key, a: p.a || {} })], msg: 'Bạn đúng ' + n + '/' + qs.length + ' câu.' };
+      return { put: [row(qi, 'qz', 'ok', ky({ c: th, s: n, n: qs.length, key: key, a: p.a || {} }))], msg: 'Bạn đúng ' + n + '/' + qs.length + ' câu.' };
     }
     if (t === 'remove') {
       var x = get(p.id); if (!x) bad('Nội dung không còn.');
@@ -294,7 +304,7 @@ var SEED = (function () {
   var R = [], n = 0;
   function a(col, d, at, by, st) { R.push({ id: col + '-' + (++n), col: col, st: st || 'ok', by: by || 'mau', at: at || '2026-12-15T02:00:00.000Z', d: d }); return col + '-' + n; }
   R.push({ id: 'set', col: 'set', st: 'ok', by: 'mau', at: '2026-12-15T02:00:00.000Z', d: {
-    ten: 'CTCP Chứng khoán FPT chi nhánh TPHCM', khauhieu: '20 năm một hành trình', dem: '2027-07-13', demten: 'Sinh nhật FPTS tuổi 20', duyetbl: 'Không',
+    ten: 'CTCP Chứng khoán FPT chi nhánh TPHCM', khauhieu: '20 năm một hành trình', dem: '2027-07-13', demten: 'Sinh nhật FPTS tuổi 20',
     gioithieu: 'Ngày 13/07/2007, Công ty Cổ phần Chứng khoán FPT nhận giấy phép hoạt động. Ba tháng sau, ngày 24/10/2007, chi nhánh TP.HCM ra đời. Từ đó, mỗi năm là một ga, mỗi đồng nghiệp là một hành khách góp phần đưa con tàu đi xa hơn.\nWebsite này lưu lại chặng đường 2007–2027 bằng chính ảnh và câu chuyện của những người đã đi cùng nhau.',
     thongdiep: 'Cảm ơn những người đã lên tàu từ ga đầu tiên, và chào những người vừa bước lên. Hành trình tiếp theo, chúng ta đi cùng nhau.',
     conso: '20|năm, từ 2007 đến 2027\n24/10/2007|ngày thành lập chi nhánh TP.HCM\n3|thành phố có FPTS: Hà Nội, TP.HCM, Đà Nẵng\n200|đồng nghiệp (khoảng) tại chi nhánh TPHCM hôm nay',
@@ -342,7 +352,7 @@ var SEED = (function () {
   b('alb-phongban', 'album', { title: 'Ảnh tập thể các phòng ban', loai: 'Phòng ban' });
   b('alb-hautruong', 'album', { title: 'Hình ảnh hậu trường', loai: 'Hậu trường' });
   b('alb-noibo', 'album', { title: 'Hoạt động nội bộ qua các năm', loai: 'Sự kiện' });
-  var U = { cbnv: { name: 'CBNV xem thử', dept: '', role: 'user' }, fete: { name: 'Quản trị xem thử', dept: 'Ban FETE', role: 'admin' } };
+  var U = { fete: { name: 'Quản trị xem thử', dept: 'Ban FETE', role: 'admin' } };
   // --- Quá trình tăng vốn: số liệu do FETE cung cấp ngày 25/12/2026. Mỗi dòng: thời gian|số tiền (đồng)|nội dung ---
   var TV = ['13/7/2007|200.000.000.000|Thành lập Công ty.',
     '11/2007|440.000.000.000|Phát hành cho cổ đông hiện hữu và cán bộ công nhân viên với số lượng là 24.000.000 cổ phiếu.',

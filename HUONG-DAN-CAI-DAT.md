@@ -1,14 +1,14 @@
 # Cài đặt website 20 năm CTCP Chứng khoán FPT chi nhánh TPHCM
 
-## Nếu đã cài máy chủ từ lần trước (nhanh nhất)
+## Cập nhật từ bản đang chạy
 
-`index.html` lần này đã điền sẵn link máy chủ cũ của FETE. Dữ liệu trong Google Sheet giữ nguyên.
+`index.html` đã điền sẵn link máy chủ FETE vừa triển khai tối 26/12/2026. Dữ liệu trong Google Sheet giữ nguyên. Làm đúng thứ tự:
 
-1. Mở Google Sheet cũ > **Tiện ích mở rộng > Apps Script**, thay toàn bộ nội dung bằng `Code.gs` mới, bấm Lưu.
-2. **Triển khai > Quản lý các tùy chọn triển khai > Chỉnh sửa > Phiên bản mới > Triển khai**. Làm đúng cách này thì link `/exec` không đổi.
-3. Tải `index.html` lên kho GitHub `FTS-20`.
+1. Mở Google Sheet > **Tiện ích mở rộng > Apps Script**, thay toàn bộ nội dung bằng `Code.gs` mới, bấm Lưu.
+2. **Triển khai > Quản lý các tùy chọn triển khai > Chỉnh sửa (biểu tượng bút chì) > Phiên bản mới > Triển khai**. Làm đúng cách này thì link `/exec` không đổi.
+3. Tải `index.html` lên kho GitHub, thay file cũ. Không tải `Code.gs` lên GitHub.
 
-Nếu Sheet hoặc bản triển khai cũ đã bị xóa thì làm từ Bước 1 dưới đây.
+Chỉ làm các bước dưới đây khi cài mới từ đầu.
 
 Có 2 file: `index.html` (website) và `Code.gs` (máy chủ chạy trên Google Sheets).
 
@@ -31,9 +31,17 @@ Có 2 file: `index.html` (website) và `Code.gs` (máy chủ chạy trên Google
 
 ## Bước 3. Trước khi mời CBNV
 
-1. **Quản trị > Tài khoản**: dán danh sách nhân viên, chép mật khẩu được tạo và gửi riêng cho từng người.
+1. Trong lúc soạn nội dung: **Quản trị > Hệ thống > Cài đặt chung**, đặt "Ai xem được website" thành **Chỉ FETE**. Khi ra mắt thì đổi lại **Mọi người có link**.
 2. Thêm tin tức, sự kiện, phòng ban, chân dung và ảnh bìa trong trang Quản trị. Mục chưa có ảnh hoặc nội dung hiển thị là ô trơn.
-3. Bổ sung ảnh văn phòng, lãnh đạo, phòng ban và chân dung CBNV.
+
+## Tài khoản và tên người gửi
+
+- **Chỉ FETE có tài khoản** (`fete`). CBNV không đăng nhập. Tài khoản CBNV đã tạo trước đây không đăng nhập được nữa.
+- **CBNV ghi họ tên và phòng ban** khi gửi bài, lời cảm ơn, thư, bình luận, đăng ký sự kiện, bình chọn và trả lời câu hỏi. Máy của họ nhớ tên cho lần sau. Thả cảm xúc không cần ghi tên.
+- **Bài viết, lời cảm ơn và bình luận** đều chờ FETE duyệt. Muốn bình luận hiện ngay thì tắt duyệt trong Cài đặt chung.
+- **Tên do người gửi tự ghi**, website không xác minh được. Hãy đối chiếu trước khi duyệt bài và trao quà.
+- **Bình chọn, câu hỏi, đăng ký**: mỗi trình duyệt một lượt, mỗi tên và phòng ban một lượt. Người cố ý dùng nhiều máy và nhiều tên vẫn gửi được thêm.
+- **Đăng ký ghi nhầm**: xóa trong Quản trị > Sự kiện > Danh sách đăng ký.
 
 ## Báo tin mới cho nhân viên
 
@@ -48,14 +56,13 @@ Email đi từ tài khoản Google đã cài máy chủ. Nếu nhóm email chỉ
 
 - **Tìm hiểu lịch sử và minigame theo tháng**: Quản trị > Sân chơi > Câu hỏi trắc nghiệm, chọn câu hỏi thuộc cuộc thi nào. Mỗi tháng tạo một cuộc thi loại Minigame với bộ câu hỏi riêng. Mỗi người trả lời một lần.
 - **Bình chọn**: nhập phương án và số lựa chọn tối đa của mỗi người ở cuộc thi. Đặt ngày mở và ngày đóng, máy chủ tự chặn ngoài thời gian đó.
-- **Bảng xếp hạng**: tự tính điểm, chỉ người đã đăng nhập xem được, không tính tài khoản quản trị. Sửa danh hiệu, quà hoặc tắt hẳn trong Quản trị > Sân chơi > Bảng xếp hạng, danh hiệu.
+- **Bảng xếp hạng**: tự cộng điểm theo họ tên và phòng ban, ai xem website cũng thấy. Sửa danh hiệu, quà hoặc tắt hẳn trong Quản trị > Sân chơi > Bảng xếp hạng, danh hiệu.
 
 ## Cần biết
 
 - **Ảnh**: ảnh tải lên nằm trong một thư mục Google Drive ở chế độ "ai có link đều xem được", vì website cần hiển thị ảnh. Ai có link của một tấm ảnh thì mở được ảnh đó.
-- **Bảo mật**: `index.html` là file công khai và không chứa nội dung công ty, nên không viết thông tin nội bộ vào file này. `Code.gs` có chứa số liệu ban đầu: chỉ dán vào Apps Script, không đưa lên GitHub hoặc Netlify. Tài khoản và danh sách đăng ký sự kiện chỉ quản trị viên xem được.
-- **Ai xem được website**: mặc định ai có link cũng xem được nội dung đã duyệt, kể cả tên và ảnh CBNV, không cần đăng nhập. Muốn chỉ CBNV có tài khoản mới xem được thì vào **Quản trị > Cài đặt**, đặt "Cho xem website khi chưa đăng nhập" thành **Không**.
-- **Khi nào cần đăng nhập**: gửi bài và lời cảm ơn ở mục Chia sẻ, bình luận, thả cảm xúc, bình chọn, trả lời câu hỏi và đăng ký sự kiện.
+- **Bảo mật**: `index.html` là file công khai và không chứa nội dung công ty, nên không viết thông tin nội bộ vào file này. `Code.gs` có chứa số liệu ban đầu: chỉ dán vào Apps Script, không đưa lên GitHub hoặc Netlify. Danh sách đăng ký sự kiện chỉ quản trị viên xem được.
+- **Ai xem được website**: ai có link cũng xem được nội dung đã duyệt, kể cả tên và ảnh CBNV.
 - **Quên mật khẩu fete**: trong Apps Script, chạy hàm `datLaiMatKhauFete` và xem nhật ký.
 - **Sửa Code.gs**: phải vào **Triển khai > Quản lý các tùy chọn triển khai > Chỉnh sửa > Phiên bản mới** thì thay đổi mới có hiệu lực.
 - **Sau 2027**: website tự thêm năm mới. Đổi tên, khẩu hiệu và ngày đếm ngược trong Cài đặt.
